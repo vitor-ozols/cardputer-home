@@ -1,0 +1,18 @@
+[Unit]
+Description=Cardputer Control API
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/pi/projects/cardputer-control-api
+EnvironmentFile=/home/pi/projects/cardputer-control-api/.env
+ExecStart=/home/pi/projects/cardputer-control-api/.venv/bin/uvicorn main:app --host ${API_HOST} --port ${API_PORT}
+Restart=on-failure
+RestartSec=5
+User=pi
+Group=pi
+
+[Install]
+WantedBy=multi-user.target
+

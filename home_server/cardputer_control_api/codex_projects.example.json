@@ -1,0 +1,17 @@
+{
+  "projects": [
+    {
+      "id": "cardputer-firmware",
+      "name": "Cardputer Firmware",
+      "path": "/home/pi/projects/cardputer-firmware",
+      "read_only": true
+    },
+    {
+      "id": "cardputer-api",
+      "name": "Raspberry API",
+      "path": "/home/pi/projects/cardputer-control-api",
+      "read_only": true
+    }
+  ]
+}
+
