@@ -2,6 +2,7 @@
 #include "Utils.h"
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
+#include <WiFi.h>
 
 void ApiClient::begin(const String &url) {
   baseUrl = url;
@@ -125,11 +126,16 @@ bool ApiClient::askCodex(const String &projectId, const String &question, String
 }
 
 bool ApiClient::getJson(const String &path, JsonDocument &doc, String &error) {
+  if (WiFi.status() != WL_CONNECTED) {
+    error = "WiFi desconectado";
+    return false;
+  }
   HTTPClient http;
   http.begin(joinUrl(baseUrl, path));
   int code = http.GET();
   if (code < 200 || code >= 300) {
-    error = "HTTP " + String(code);
+    error = code < 0 ? String("HTTP ") + code + " " + http.errorToString(code).c_str()
+                     : "HTTP " + String(code);
     http.end();
     return false;
   }
@@ -143,12 +149,17 @@ bool ApiClient::getJson(const String &path, JsonDocument &doc, String &error) {
 }
 
 bool ApiClient::postJson(const String &path, const String &body, JsonDocument &doc, String &error) {
+  if (WiFi.status() != WL_CONNECTED) {
+    error = "WiFi desconectado";
+    return false;
+  }
   HTTPClient http;
   http.begin(joinUrl(baseUrl, path));
   http.addHeader("Content-Type", "application/json");
   int code = http.POST(body);
   if (code < 200 || code >= 300) {
-    error = "HTTP " + String(code);
+    error = code < 0 ? String("HTTP ") + code + " " + http.errorToString(code).c_str()
+                     : "HTTP " + String(code);
     http.end();
     return false;
   }

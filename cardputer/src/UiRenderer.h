@@ -24,7 +24,5 @@ public:
   void push();
 
 private:
-  M5Canvas canvas;
   String shortText(const String &text, int maxChars);
 };
-

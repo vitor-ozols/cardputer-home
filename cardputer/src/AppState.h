@@ -29,8 +29,15 @@ struct AppState {
   int scroll = 0;
   int volume = DEFAULT_VOLUME;
   int bitrate = DEFAULT_BITRATE;
+  bool wifiConnected = false;
   bool apiOk = false;
   String ip;
+  String wifiSsid;
+  int wifiRssi = 0;
+  int batteryLevel = -1;
+  int batteryVoltageMv = 0;
+  bool batteryCharging = false;
+  String apiStatusMessage;
   String errorMessage;
   String inputText;
   String codexAnswer;
