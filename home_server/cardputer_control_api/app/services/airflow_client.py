@@ -1,4 +1,5 @@
 import json
+import time
 
 import httpx
 from fastapi import HTTPException
@@ -11,6 +12,10 @@ from app.utils.text import tail_lines
 
 
 class AirflowClient:
+    _api_version: str | None = None
+    _jwt_token: str | None = None
+    _jwt_expires_at: float = 0
+
     def __init__(self, settings: Settings):
         self.settings = settings
 
@@ -25,14 +30,81 @@ class AirflowClient:
             return (self.settings.airflow_username, self.settings.airflow_password)
         return None
 
+    def _headers(self) -> dict[str, str]:
+        if self._use_jwt():
+            return {"Authorization": f"Bearer {self._token()}"}
+        return {}
+
+    def _use_jwt(self) -> bool:
+        return (
+            self.settings.airflow_auth_mode in {"auto", "jwt", "bearer"}
+            and bool(self.settings.airflow_username and self.settings.airflow_password)
+            and self._version() == "v2"
+        )
+
+    def _token(self) -> str:
+        now = time.time()
+        if self.__class__._jwt_token and self.__class__._jwt_expires_at > now:
+            return self.__class__._jwt_token
+        url = f"{self.settings.airflow_base_url.rstrip('/')}/auth/token"
+        try:
+            response = httpx.post(
+                url,
+                data={
+                    "grant_type": "password",
+                    "username": self.settings.airflow_username,
+                    "password": self.settings.airflow_password,
+                    "scope": "",
+                    "client_id": "",
+                    "client_secret": "",
+                },
+                timeout=10,
+            )
+            response.raise_for_status()
+            token = response.json().get("access_token")
+            if not token:
+                raise HTTPException(502, "Airflow nao retornou token")
+            self.__class__._jwt_token = token
+            self.__class__._jwt_expires_at = now + self.settings.airflow_jwt_token_cache_seconds
+            return token
+        except httpx.HTTPError as exc:
+            raise HTTPException(401, f"Falha auth Airflow: {exc.__class__.__name__}") from exc
+
+    def _version(self) -> str:
+        if self.settings.airflow_version_mode in {"v1", "v2"}:
+            return self.settings.airflow_version_mode
+        if self.__class__._api_version:
+            return self.__class__._api_version
+        base = self.settings.airflow_base_url.rstrip("/")
+        try:
+            response = httpx.get(f"{base}/api/v2/monitor/health", timeout=1.5)
+            if response.status_code == 200:
+                self.__class__._api_version = "v2"
+                return "v2"
+        except httpx.HTTPError:
+            pass
+        self.__class__._api_version = "v1"
+        return "v1"
+
+    def _path(self, path: str) -> str:
+        return f"api/{self._version()}/{path.lstrip('/')}"
+
     def _request(self, method: str, path: str, **kwargs) -> dict:
         if not self.settings.airflow_enabled:
             raise HTTPException(503, "Airflow desabilitado")
-        url = f"{self.settings.airflow_base_url.rstrip('/')}/api/v1/{path.lstrip('/')}"
+        url = f"{self.settings.airflow_base_url.rstrip('/')}/{self._path(path)}"
         try:
-            response = httpx.request(method, url, auth=self._auth(), timeout=12, **kwargs)
+            auth = None if self._use_jwt() else self._auth()
+            headers = kwargs.pop("headers", {})
+            headers.update(self._headers())
+            response = httpx.request(method, url, auth=auth, headers=headers, timeout=12, **kwargs)
             response.raise_for_status()
             return response.json() if response.content else {}
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            if status in {401, 403}:
+                raise HTTPException(status, "Airflow exige credenciais validas") from exc
+            raise HTTPException(502, f"Airflow REST falhou: HTTP {status}") from exc
         except httpx.HTTPError as exc:
             raise HTTPException(502, f"Airflow REST falhou: {exc.__class__.__name__}") from exc
 
@@ -40,11 +112,13 @@ class AirflowClient:
         if not self.settings.airflow_enabled:
             return {"ok": False, "mode": self.settings.airflow_mode}
         try:
-            url = f"{self.settings.airflow_base_url.rstrip('/')}/api/v1/health"
+            version = self._version()
+            health_path = "monitor/health" if version == "v2" else "health"
+            url = f"{self.settings.airflow_base_url.rstrip('/')}/api/{version}/{health_path}"
             response = httpx.get(url, auth=self._auth(), timeout=1.5)
             response.raise_for_status()
             data = response.json()
-            return {"ok": True, "mode": "rest", "version": data.get("metadatabase", {}).get("status", "unknown")}
+            return {"ok": True, "mode": "rest", "version": version, "metadatabase": data.get("metadatabase", {}).get("status", "unknown")}
         except (httpx.HTTPError, ValueError):
             return {"ok": False, "mode": self.settings.airflow_mode, "version": "unknown"}
 
@@ -59,7 +133,7 @@ class AirflowClient:
                     "is_paused": dag.get("is_paused", False),
                     "last_run_state": "",
                     "last_run_date": "",
-                    "next_run_date": dag.get("next_dagrun", ""),
+                    "next_run_date": dag.get("next_dagrun") or dag.get("next_dagrun_logical_date") or "",
                 })
         return {"items": items}
 
@@ -73,7 +147,7 @@ class AirflowClient:
             "description": dag.get("description") or "",
             "last_run_state": "",
             "last_run_date": "",
-            "next_run_date": dag.get("next_dagrun", ""),
+            "next_run_date": dag.get("next_dagrun") or dag.get("next_dagrun_logical_date") or "",
         }
 
     def list_runs(self, dag_id: str, limit: int = 10) -> dict:
@@ -116,7 +190,11 @@ class AirflowClient:
         validate_safe_id(task_id, "task_id")
         try:
             data = self._request("GET", f"dags/{dag_id}/dagRuns/{run_id}/taskInstances/{task_id}/logs/1")
-            text = data if isinstance(data, str) else json.dumps(data)
+            if isinstance(data, dict) and "content" in data:
+                content = data.get("content") or []
+                text = "\n".join(content) if isinstance(content, list) else str(content)
+            else:
+                text = data if isinstance(data, str) else json.dumps(data)
         except HTTPException as exc:
             text = exc.detail
         return {"dag_id": dag_id, "run_id": run_id, "task_id": task_id, "lines": tail_lines(text, min(lines, 50))}
@@ -125,8 +203,11 @@ class AirflowClient:
         if not self.settings.airflow_allow_trigger or not request.confirm:
             raise HTTPException(403, "Confirmacao exigida")
         dag_id = self._check_dag(dag_id)
-        data = self._request("POST", f"dags/{dag_id}/dagRuns", json={"conf": request.conf or {}})
-        return {"ok": True, "dag_id": dag_id, "run_id": data.get("dag_run_id", "")}
+        body = {"conf": request.conf or {}}
+        if self._version() == "v2":
+            body["logical_date"] = None
+        data = self._request("POST", f"dags/{dag_id}/dagRuns", json=body)
+        return {"ok": True, "dag_id": dag_id, "run_id": data.get("dag_run_id") or data.get("dag_run_id", "")}
 
     def set_paused(self, dag_id: str, paused: bool, request: ActionRequest) -> dict:
         allowed = self.settings.airflow_allow_pause if paused else self.settings.airflow_allow_unpause

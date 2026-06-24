@@ -62,6 +62,20 @@ curl -X POST http://raspberry.local:5050/api/codex/ask \
 - `clear-failed`, `retry-failed`, `remove`, `prune` e download de log bruto ficam bloqueados no MVP.
 - O endpoint Codex recusa perguntas sobre senhas, tokens, `.env` e credenciais.
 
+## Airflow 3
+
+A API detecta Airflow 3 automaticamente e troca para `/api/v2`. Configure:
+
+```env
+AIRFLOW_BASE_URL=http://raspberry-more:8080
+AIRFLOW_VERSION_MODE=auto
+AIRFLOW_AUTH_MODE=auto
+AIRFLOW_USERNAME=seu_usuario
+AIRFLOW_PASSWORD=sua_senha
+```
+
+O endpoint público de health funciona sem autenticação, mas DAGs/runs/tasks exigem JWT gerado via `/auth/token`.
+
 ## Docker
 
 O usuário do serviço precisa acessar o socket Docker. No Raspberry, normalmente:

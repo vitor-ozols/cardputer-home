@@ -30,8 +30,11 @@ class Settings(BaseSettings):
     airflow_enabled: bool = True
     airflow_mode: str = "rest"
     airflow_base_url: str = "http://localhost:8080"
+    airflow_version_mode: str = "auto"
     airflow_username: str = ""
     airflow_password: str = ""
+    airflow_auth_mode: str = "auto"
+    airflow_jwt_token_cache_seconds: int = 300
     airflow_cli_path: str = "/usr/local/bin/airflow"
     airflow_allowed_dags: str = "*"
     airflow_allow_trigger: bool = True
@@ -78,4 +81,3 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
-

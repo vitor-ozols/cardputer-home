@@ -33,6 +33,8 @@ API_HOST=0.0.0.0
 API_PORT=5050
 NAVIDROME_BASE_URL=http://host.docker.internal:4533
 AIRFLOW_BASE_URL=http://host.docker.internal:8080
+AIRFLOW_VERSION_MODE=auto
+AIRFLOW_AUTH_MODE=auto
 DOCKER_ALLOWED_CONTAINERS=*
 AIRFLOW_ALLOWED_DAGS=*
 ```
@@ -93,6 +95,11 @@ DOCKER_ALLOW_RESTART=true
 Use allowlist em producao:
 
 ```env
+AIRFLOW_BASE_URL=http://raspberry-more:8080
+AIRFLOW_VERSION_MODE=auto
+AIRFLOW_AUTH_MODE=auto
+AIRFLOW_USERNAME=seu_usuario
+AIRFLOW_PASSWORD=sua_senha
 AIRFLOW_ALLOWED_DAGS=etl_meli_orders,ga4_daily
 AIRFLOW_ALLOW_TRIGGER=true
 AIRFLOW_ALLOW_PAUSE=true
@@ -132,4 +139,3 @@ git pull
 cd home_server/cardputer_control_api
 make up
 ```
-
