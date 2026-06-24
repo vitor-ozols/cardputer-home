@@ -35,7 +35,11 @@ bool ApiClient::getPlaylists(std::vector<Playlist> &items, String &error) {
   if (!getJson("/api/navidrome/playlists", doc, error)) return false;
   items.clear();
   for (JsonObject item : doc["items"].as<JsonArray>()) {
-    items.push_back({String((const char *)(item["id"] | "")), String((const char *)(item["name"] | "")), item["song_count"] | 0});
+    Playlist playlist;
+    playlist.id = String((const char *)(item["id"] | ""));
+    playlist.name = String((const char *)(item["name"] | ""));
+    playlist.songCount = item["song_count"] | 0;
+    items.push_back(playlist);
   }
   return true;
 }
@@ -96,7 +100,11 @@ bool ApiClient::getCodexProjects(std::vector<CodexProject> &items, String &error
   if (!getJson("/api/codex/projects", doc, error)) return false;
   items.clear();
   for (JsonObject item : doc["items"].as<JsonArray>()) {
-    items.push_back({String((const char *)(item["id"] | "")), String((const char *)(item["name"] | "")), item["read_only"] | true});
+    CodexProject project;
+    project.id = String((const char *)(item["id"] | ""));
+    project.name = String((const char *)(item["name"] | ""));
+    project.readOnly = item["read_only"] | true;
+    items.push_back(project);
   }
   return true;
 }
@@ -152,4 +160,3 @@ bool ApiClient::postJson(const String &path, const String &body, JsonDocument &d
   }
   return true;
 }
-
